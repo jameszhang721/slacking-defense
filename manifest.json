@@ -1,0 +1,10 @@
+{
+  "name": "打工人摸鱼防线 (Slacking Defense)",
+  "short_name": "摸鱼防线",
+  "description": "横屏 16:9 跨物种脑洞融合 + 360°全屏弹射割草 + 职场反杀塔防游戏",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#090d16",
+  "theme_color": "#f59e0b"
+}
