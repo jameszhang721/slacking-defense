@@ -649,13 +649,69 @@
   .talent-card { border-radius: 16px; padding: 12px 10px; background: #f8fafc; border: 2px solid #cbd5e1; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; cursor: pointer; }
   .talent-card.done { background: #ecfdf5; border-color: #10b981; }
   .talent-card.ready { background: #fffbeb; border-color: #f59e0b; box-shadow: 0 4px 0 #d97706; }
+
+  /* 拖拽跟随手指/鼠标的悬浮图标与落点高亮 */
+  .cell { touch-action: none; }
+  .cell.drop-target {
+    outline: 4px solid #3b82f6 !important;
+    background: rgba(219, 234, 254, 0.9) !important;
+    transform: scale(1.06);
+    z-index: 28;
+  }
+  .drag-ghost {
+    position: fixed;
+    width: 68px;
+    height: 68px;
+    margin-left: -34px;
+    margin-top: -34px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.95);
+    border: 3px solid #ec4899;
+    box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    z-index: 9999;
+    pointer-events: none;
+    transform: scale(1.12);
+  }
+
+  /* 手机网页自适应舞台容器：在电脑端保持100%原尺寸，在手机端自动等比缩放铺满屏幕 */
+  #stageWrapper {
+    transform-origin: center center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  @media (max-width: 1024px) {
+    body {
+      padding: 0;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+    .recipe-bar { display: none; }
+    .phone-frame {
+      border-radius: 24px;
+      padding: 6px;
+      box-shadow: none;
+    }
+    .dynamic-island { display: none; }
+    .game-screen {
+      border-radius: 20px;
+      padding: 12px 18px;
+    }
+  }
 </style>
 </head>
 <body>
 
+<div id="dragGhost" class="drag-ghost"></div>
+<div id="stageWrapper">
 <div class="top-bar">
   <div class="nav-tabs">
-    <div class="nav-tab active" id="tab1" onclick="switchTab(1)">🎮 局内战场（5×10紧凑贴合大阵地 + 凶猛怪潮反击 + 街机闪光连杀爽字！）</div>
+    <div class="nav-tab active" id="tab1" onclick="switchTab(1)">🎮 局内战场（支持手指/鼠标直接拖拽合成）</div>
     <div class="nav-tab" id="tab2" onclick="switchTab(2)">🏢 局外工位改装 & 职级晋升</div>
   </div>
 
@@ -673,12 +729,12 @@
 <div class="phone-frame">
   <div class="dynamic-island"></div>
 
-  <!-- ==================== 画面 1：5×10 紧凑贴合大棋盘（20格种植区）+ 凶猛怪潮 + 闪光连杀激励 ==================== -->
+  <!-- ==================== 画面 1：5×10 紧凑贴合大棋盘（20格种植区）+ 凶猛怪潮 + 连击特效 ==================== -->
   <div class="game-screen active" id="screen1">
-    <!-- 右上角街机霓虹闪烁连杀牌（击杀时狂闪放大！） -->
+    <!-- 右上角街机霓虹闪烁连击牌（纯连击特效，不加“爽爽爽”） -->
     <div class="combo-banner" id="comboBanner">
-      <div class="combo-num" id="comboNum">12 连杀!</div>
-      <div class="combo-word" id="comboWord">🔥 爽爽爽！暴走割草！</div>
+      <div class="combo-num" id="comboNum">12 COMBO!</div>
+      <div class="combo-word" id="comboWord">⚡ MULTI HIT!</div>
     </div>
 
     <div class="hud-top">
@@ -720,8 +776,8 @@
 
     <div class="board-wrap" id="boardWrap">
       <div class="zone-labels">
-        <div class="z-label ally"><span class="z-dot" style="background:#10b981;"></span>我方 5×4 紧凑大种植区（共 20 个建造格 · 工具图标饱满贴合方框 · 注意防住小怪的红弹反击与冲锋啃咬！）</div>
-        <div class="z-label enemy">（◂ 五路凶猛怪潮：发射红弹轰击炮塔 + 越线狂啃！快合出神装爽快连杀！）敌方 5×5 入侵区<span class="z-dot" style="background:#be123c;"></span></div>
+        <div class="z-label ally"><span class="z-dot" style="background:#10b981;"></span>我方 5×4 紧凑大种植区（按住装备直接拖动到另一格即可合成/融合！）</div>
+        <div class="z-label enemy">（◂ 五路凶猛怪潮：发射红弹轰击炮塔 + 越线狂啃！）敌方 5×5 入侵区<span class="z-dot" style="background:#be123c;"></span></div>
       </div>
 
       <div class="chessboard" id="chessboard"></div>
@@ -936,6 +992,7 @@
     </div>
   </div>
 </div>
+</div>
 
 <script>
 // ==================== 1. Web Audio 合成器 ====================
@@ -1068,32 +1125,31 @@ let bountyKills = 3, bountyTarget = 5, relicsCollected = 1;
 const RELIC_ICONS = ['🧋', '🖨️', '🧧'];
 let evoSplit = 0, evoBounce = 0, evoBlast = 0;
 
-// 连杀激励计数（Combo）
+// 连击特效计数（Combo，无“爽爽爽”文字）
 let comboCount = 0;
 let comboDecayTimer = 0;
 const KILL_SHOUTS = [
-  '💥 爽！秒杀！',
-  '🔥 暴爽连斩！',
-  '⚡ 爽爽爽！电光清场！',
-  '🚀 满屏暴走！太爽了！',
-  '💎 绝杀粉碎！爽翻天！'
+  '💥 KO!',
+  '⚡ DOUBLE HIT!',
+  '🔥 MULTI COMBO!',
+  '🚀 ULTRA HIT!',
+  '💎 CRITICAL KO!'
 ];
 
 function triggerKillCombo(x, y, isBoss) {
   comboCount++;
   comboDecayTimer = 210;
   const banner = document.getElementById('comboBanner');
-  document.getElementById('comboNum').innerText = `${comboCount} 连杀 COMBO!`;
-  const word = isBoss ? '👑 BOSS 轰杀！爽翻天！' : KILL_SHOUTS[comboCount % KILL_SHOUTS.length];
+  document.getElementById('comboNum').innerText = `${comboCount} COMBO!`;
+  const word = isBoss ? '👑 BOSS CLEAR!' : KILL_SHOUTS[comboCount % KILL_SHOUTS.length];
   document.getElementById('comboWord').innerText = word;
   banner.classList.add('show');
 
-  // 在怪物死亡位置蹦出超大闪烁激励爽字！
   killBanners.push({
     x, y: y - 10,
     vy: -2.0,
-    text: isBoss ? '👑 BOSS秒杀·爽翻天!' : (comboCount >= 3 ? `🔥 ${comboCount}连斩·爽爽爽!` : '💥 暴击秒杀·爽!'),
-    scale: isBoss ? 1.45 : 1.15,
+    text: isBoss ? '👑 BOSS CLEAR!' : (comboCount >= 2 ? `⚡ COMBO x${comboCount}!` : '💥 KO!'),
+    scale: isBoss ? 1.4 : 1.15,
     alpha: 1.0,
     tick: 0
   });
@@ -1163,7 +1219,9 @@ function renderGridDOM() {
           div.onmouseenter = () => showTooltip(u, r, c - 1, div);
           div.onmouseleave = () => hideTooltip();
         }
-        div.onclick = () => onClickBuild(r, c - 1);
+        div.dataset.r = r;
+        div.dataset.c = c - 1;
+        div.onpointerdown = (e) => onCellPointerDown(e, r, c - 1);
       } else {
         div.classList.add('lane-col');
         if ((r + c) % 2 === 1) div.classList.add('alt');
@@ -1805,48 +1863,126 @@ function gameLoop() {
   requestAnimationFrame(gameLoop);
 }
 
-// ==================== 4. 交互控制 ====================
-function onClickBuild(r, cIdx) {
+// ==================== 4. 丝滑手指/鼠标拖拽合成 + 点击合成双支持 ====================
+let dragState = null;
+
+function mergeOrMoveCells(sr, sc, tr, tc) {
+  if (sr === tr && sc === tc) return;
+  const src = grid[sr][sc];
+  if (!src) return;
+  const dst = grid[tr][tc];
+
+  if (!dst) {
+    grid[tr][tc] = src;
+    grid[sr][sc] = null;
+    selectedPos = null;
+    playTone(360, 0.08, 'sine', 0.14, 520);
+    renderGridDOM();
+    return;
+  }
+
+  const fusedType = getFusionResult(src.type, dst.type);
+  if (fusedType) {
+    const newLv = Math.max(src.lv, dst.lv);
+    grid[tr][tc] = { type: fusedType, lv: newLv, cd: 0, hp: 240 * newLv, maxHp: 240 * newLv };
+    grid[sr][sc] = null;
+    selectedPos = null;
+    sfxBoom(); sfxMerge(); triggerScreenShake(8);
+    shockwaves.push({ x: COL_X[tc + 1], y: ROW_Y[tr], r: 8, maxR: 75, alpha: 1, color: '#ec4899' });
+    killBanners.push({ x: COL_X[tc + 1], y: ROW_Y[tr] - 10, vy: -1.8, text: `🧬 ${UNIT_META[fusedType].name}!`, scale: 1.2, alpha: 1, tick: 0 });
+    renderGridDOM();
+    return;
+  }
+
+  if (dst.type === src.type && dst.lv === src.lv) {
+    dst.lv += 1;
+    dst.maxHp += 80;
+    dst.hp = dst.maxHp;
+    grid[sr][sc] = null;
+    selectedPos = null;
+    sfxMerge(); triggerScreenShake(5);
+    addFloatDmg(COL_X[tc + 1], ROW_Y[tr], `升至 Lv.${dst.lv}!`, '#10b981', true);
+    renderGridDOM();
+  } else {
+    grid[tr][tc] = src;
+    grid[sr][sc] = dst;
+    selectedPos = null;
+    playTone(360, 0.08, 'sine', 0.14, 520);
+    renderGridDOM();
+  }
+}
+
+function onCellPointerDown(e, r, cIdx) {
   ensureAudio();
+  e.preventDefault();
+  const u = grid[r][cIdx];
+  if (!u) {
+    if (selectedPos) mergeOrMoveCells(selectedPos.r, selectedPos.c, r, cIdx);
+    return;
+  }
+  hideTooltip();
+  dragState = {
+    r, c: cIdx,
+    startX: e.clientX,
+    startY: e.clientY,
+    dragging: false,
+    unit: u
+  };
+}
+
+window.addEventListener('pointermove', (e) => {
+  if (!dragState) return;
+  const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
+  const ghost = document.getElementById('dragGhost');
+  if (!dragState.dragging && dist > 6) {
+    dragState.dragging = true;
+    selectedPos = { r: dragState.r, c: dragState.c };
+    renderGridDOM();
+    ghost.innerText = UNIT_META[dragState.unit.type].icon;
+    ghost.style.display = 'flex';
+  }
+  if (dragState.dragging) {
+    ghost.style.left = `${e.clientX}px`;
+    ghost.style.top = `${e.clientY}px`;
+    document.querySelectorAll('.cell.drop-target').forEach(el => el.classList.remove('drop-target'));
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const targetCell = under && under.closest('.cell[data-r][data-c]');
+    if (targetCell) targetCell.classList.add('drop-target');
+  }
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (!dragState) return;
+  const st = dragState;
+  dragState = null;
+  const ghost = document.getElementById('dragGhost');
+  ghost.style.display = 'none';
+  document.querySelectorAll('.cell.drop-target').forEach(el => el.classList.remove('drop-target'));
+
+  if (st.dragging) {
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const targetCell = under && under.closest('.cell[data-r][data-c]');
+    if (targetCell) {
+      const tr = Number(targetCell.dataset.r);
+      const tc = Number(targetCell.dataset.c);
+      mergeOrMoveCells(st.r, st.c, tr, tc);
+    } else {
+      selectedPos = null;
+      renderGridDOM();
+    }
+  } else {
+    onClickBuild(st.r, st.c);
+  }
+});
+
+function onClickBuild(r, cIdx) {
   const clicked = grid[r][cIdx];
   if (!selectedPos) {
     if (clicked) { selectedPos = { r, c: cIdx }; playTone(460, 0.05, 'sine', 0.12); renderGridDOM(); }
     return;
   }
   if (selectedPos.r === r && selectedPos.c === cIdx) { selectedPos = null; renderGridDOM(); return; }
-  const src = grid[selectedPos.r][selectedPos.c];
-
-  if (!clicked) {
-    grid[r][cIdx] = src; grid[selectedPos.r][selectedPos.c] = null; selectedPos = null;
-    playTone(360, 0.08, 'sine', 0.14, 520); renderGridDOM();
-    return;
-  }
-
-  const fusedType = getFusionResult(src.type, clicked.type);
-  if (fusedType) {
-    const newLv = Math.max(src.lv, clicked.lv);
-    grid[r][cIdx] = { type: fusedType, lv: newLv, cd: 0, hp: 240 * newLv, maxHp: 240 * newLv };
-    grid[selectedPos.r][selectedPos.c] = null;
-    selectedPos = null;
-    sfxBoom(); sfxMerge(); triggerScreenShake(8);
-    shockwaves.push({ x: COL_X[cIdx + 1], y: ROW_Y[r], r: 8, maxR: 75, alpha: 1, color: '#ec4899' });
-    killBanners.push({ x: COL_X[cIdx + 1], y: ROW_Y[r] - 10, vy: -1.8, text: `🧬 神器合体·${UNIT_META[fusedType].name}!`, scale: 1.2, alpha: 1, tick: 0 });
-    renderGridDOM();
-    return;
-  }
-
-  if (clicked.type === src.type && clicked.lv === src.lv) {
-    clicked.lv += 1;
-    clicked.maxHp += 80;
-    clicked.hp = clicked.maxHp;
-    grid[selectedPos.r][selectedPos.c] = null; selectedPos = null;
-    sfxMerge(); triggerScreenShake(5);
-    addFloatDmg(COL_X[cIdx + 1], ROW_Y[r], `升至 Lv.${clicked.lv}!`, '#10b981', true);
-    renderGridDOM();
-  } else {
-    grid[r][cIdx] = src; grid[selectedPos.r][selectedPos.c] = clicked; selectedPos = null;
-    playTone(360, 0.08, 'sine', 0.14, 520); renderGridDOM();
-  }
+  mergeOrMoveCells(selectedPos.r, selectedPos.c, r, cIdx);
 }
 
 function spawnUnit() {
@@ -1960,6 +2096,31 @@ function showTooltip(u, r, cIdx, cellEl) {
   tt.classList.add('show');
 }
 function hideTooltip() { document.getElementById('tooltip').classList.remove('show'); }
+
+// ==================== 5. 手机网页 & 电脑端全自动等比缩放适配 ====================
+function fitMobileAndDesktopViewport() {
+  const wrapper = document.getElementById('stageWrapper');
+  if (!wrapper) return;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const baseW = 1300;
+  const baseH = 750;
+
+  if (vw >= 1300 && vh >= 750) {
+    wrapper.style.transform = 'none';
+    return;
+  }
+  // 手机竖屏打开时自动旋转90度铺满全屏，手机横屏或小窗口时直接等比缩放
+  if (vw < vh && vw <= 900) {
+    const scale = Math.min(vh / baseW, vw / baseH) * 0.98;
+    wrapper.style.transform = `rotate(90deg) scale(${scale})`;
+  } else {
+    const scale = Math.min(vw / baseW, vh / baseH) * 0.98;
+    wrapper.style.transform = `scale(${scale})`;
+  }
+}
+window.addEventListener('resize', fitMobileAndDesktopViewport);
+fitMobileAndDesktopViewport();
 
 renderGridDOM();
 requestAnimationFrame(gameLoop);
