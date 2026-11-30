@@ -47,14 +47,6 @@ export function createFanBullets({
   return out;
 }
 
-const SHOUTS = [
-  '💥 暴击秒杀·爽！',
-  '🔥 暴爽连斩！',
-  '⚡ 爽爽爽！电光清场！',
-  '🚀 满屏暴走！太爽了！',
-  '💎 绝杀粉碎！爽翻天！'
-];
-
 export function createComboTracker(decayFrames = 210) {
   let combo = 0;
   let timer = 0;
@@ -63,8 +55,8 @@ export function createComboTracker(decayFrames = 210) {
     combo += 1;
     timer = decayFrames;
     const bannerText = isBoss
-      ? '👑 BOSS秒杀·爽翻天!'
-      : (combo >= 3 ? `🔥 ${combo}连斩·爽爽爽!` : SHOUTS[combo % SHOUTS.length]);
+      ? '👑 BOSS CLEAR!'
+      : (combo >= 2 ? `⚡ COMBO x${combo}!` : '💥 KO!');
     return { combo, bannerText };
   }
 
