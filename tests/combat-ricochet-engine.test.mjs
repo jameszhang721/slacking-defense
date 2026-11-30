@@ -28,11 +28,13 @@ test('createFanBullets scales projectile count with evoSplit and bounce count wi
   assert.equal(bullets[0].dmg, 56);
 });
 
-test('createComboTracker increments kill combo and generates arcade callouts', () => {
+test('createComboTracker increments kill combo and generates clean combo callouts', () => {
   const tracker = createComboTracker();
   const res1 = tracker.registerKill(false);
   assert.equal(res1.combo, 1);
-  assert.match(res1.bannerText, /爽/);
+  assert.equal(res1.bannerText, '💥 KO!');
+  const res2 = tracker.registerKill(false);
+  assert.equal(res2.bannerText, '⚡ COMBO x2!');
   tracker.tickDecay(250);
   assert.equal(tracker.getState().combo, 0);
 });
