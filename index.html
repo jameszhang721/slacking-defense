@@ -369,6 +369,34 @@
     border: 2px solid #60a5fa;
     box-shadow: 0 3px 0 #3b82f6;
   }
+  .cell.home-col.breached {
+    background: linear-gradient(180deg, #fee2e2 0%, #fecaca 100%);
+    border: 2.5px solid #ef4444;
+    box-shadow: 0 3px 0 #b91c1c;
+  }
+  .danger-flash {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 44;
+    box-shadow: inset 0 0 85px rgba(239, 68, 68, 0.9);
+    opacity: 0;
+    transition: opacity 0.18s;
+  }
+  .hp-mini-track {
+    width: 86px;
+    height: 11px;
+    background: #fee2e2;
+    border-radius: 999px;
+    padding: 1.5px;
+    overflow: hidden;
+  }
+  .hp-mini-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #10b981, #34d399);
+    border-radius: 999px;
+    transition: width 0.2s;
+  }
   .cell.build-col {
     background: rgba(255, 255, 255, 0.78);
     border: 1.5px dashed #86efac;
@@ -731,6 +759,7 @@
 
   <!-- ==================== 画面 1：5×10 紧凑贴合大棋盘（20格种植区）+ 凶猛怪潮 + 连击特效 ==================== -->
   <div class="game-screen active" id="screen1">
+    <div class="danger-flash" id="dangerFlash"></div>
     <!-- 右上角街机霓虹闪烁连击牌（纯连击特效，不加“爽爽爽”） -->
     <div class="combo-banner" id="comboBanner">
       <div class="combo-num" id="comboNum">12 COMBO!</div>
@@ -739,6 +768,13 @@
 
     <div class="hud-top">
       <div class="hud-group">
+        <!-- 玩家防线心态值 HP（归零即触发摸鱼失败严厉惩罚！） -->
+        <div class="pill" title="怪物冲到最左端工位会抓走打工人、倒扣摸鱼币并大扣心态值！归零即挑战失败！">
+          <span style="font-size:16px;">❤️</span>
+          <div class="hp-mini-track"><div class="hp-mini-fill" id="hpFill" style="width:100%;"></div></div>
+          <span class="num-val" style="color:#059669; font-size:13px;" id="hpText">100/100</span>
+        </div>
+
         <div class="bounty-box" id="bountyBox" onclick="claimBountyBox()">
           <span style="font-size:17px;">🎁</span>
           <span class="bounty-label" id="bountyTitle">悬赏盲盒 3/5</span>
@@ -870,6 +906,27 @@
           <div style="font-size:52px; margin-bottom:8px;">🧧</div>
           <div style="font-size:17px; font-weight:800; color:#6d28d9; margin-bottom:6px;">年终奖红包：+300 钻石</div>
           <div style="font-size:13px; color:#64748b; line-height:1.5;">跨局永久财富积累<br><b style="color:#7c3aed;">立即入账 +300💎 加班补贴 & +1⭐ 天赋点！</b></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. 新增！【💀 防线失守 · 摸鱼失败惩罚结算弹窗】 -->
+    <div class="ult-modal" id="gameOverModal">
+      <div style="background:#fff; color:#1e293b; border-radius:26px; padding:30px 38px; text-align:center; max-width:490px; border:4px solid #ef4444; box-shadow:0 20px 50px rgba(239,68,68,0.45);">
+        <div style="font-size:60px; margin-bottom:6px;">🚨</div>
+        <div style="font-size:23px; font-weight:800; color:#dc2626; margin-bottom:8px;">防线彻底失守 · 被抓去通宵加班！</div>
+        <div style="font-size:13px; color:#475569; line-height:1.65; margin-bottom:20px;" id="gameOverDesc">
+          怪物冲穿了最左侧的打工人主工位！<br>
+          <b style="color:#b91c1c;">失败惩罚：本局连击清零、扣除绩效摸鱼币、当前波次挑战失败！</b><br>
+          建议每行至少保留 1 座输出炮塔，或先去【局外工位改装】提升全队伤害！
+        </div>
+        <div style="display:flex; gap:14px; justify-content:center;">
+          <button class="icon-skill-btn" style="border-color:#cbd5e1;" onclick="switchTab(2); document.getElementById('gameOverModal').classList.remove('show');">
+            🪑 去局外升级工位
+          </button>
+          <button class="spawn-btn" style="color:#78350f; font-weight:800;" onclick="restartBattle()">
+            🔄 重新布防挑战本关
+          </button>
         </div>
       </div>
     </div>
@@ -1116,6 +1173,10 @@ function getFusionResult(typeA, typeB) {
 }
 
 let coins = 300, gems = 1200, tp = 2;
+let playerHp = 100, maxPlayerHp = 100;
+let gameOver = false;
+// 第 1 列 5 个打工人主工位状态（false = 正常在岗 🧑‍💻，true = 已被怪攻破抓去加班 🚨）
+const rowBreached = [false, false, false, false, false];
 let ultEnergy = 85;
 let gameSpeed = 1;
 let selectedPos = null;
@@ -1180,7 +1241,12 @@ function renderGridDOM() {
       div.className = 'cell';
       if (c === 0) {
         div.classList.add('home-col');
-        div.innerHTML = `<div class="turret-sprite" style="font-size:36px;">🧑‍💻</div>`;
+        if (rowBreached[r]) {
+          div.classList.add('breached');
+          div.innerHTML = `<div class="turret-sprite" style="font-size:30px;">🚨</div><span class="lv-badge" style="background:#b91c1c;">沦陷</span>`;
+        } else {
+          div.innerHTML = `<div class="turret-sprite" style="font-size:36px;">🧑‍💻</div>`;
+        }
       } else if (c >= 1 && c <= 4) {
         const u = grid[r][c - 1];
         if (!u) {
@@ -1236,6 +1302,17 @@ function renderGridDOM() {
 function updateHUD() {
   document.getElementById('coinText').innerText = coins;
   document.getElementById('gemHud').innerText = gems;
+  const hpPct = Math.max(0, (playerHp / maxPlayerHp) * 100);
+  const hf = document.getElementById('hpFill');
+  if (hf) {
+    hf.style.width = `${hpPct}%`;
+    hf.style.background = hpPct <= 35 ? '#ef4444' : 'linear-gradient(90deg, #10b981, #34d399)';
+  }
+  const ht = document.getElementById('hpText');
+  if (ht) {
+    ht.innerText = `${Math.max(0, Math.ceil(playerHp))}/${maxPlayerHp}`;
+    ht.style.color = hpPct <= 35 ? '#dc2626' : '#059669';
+  }
   document.getElementById('ultFill').style.width = `${Math.min(100, ultEnergy)}%`;
   const ut = document.getElementById('ultTag');
   if (ultEnergy >= 100) {
@@ -1317,7 +1394,49 @@ function triggerScreenShake(intensity = 6) {
   setTimeout(() => { sc.style.transform = 'translate(0,0)'; }, 55);
 }
 
-// ==================== 3. 60FPS 战斗引擎：5行×10列 + 怪物凶猛反击（发射红弹+冲锋啃塔）+ 闪光击杀爽字！ ====================
+function flashDangerScreen() {
+  const df = document.getElementById('dangerFlash');
+  if (!df) return;
+  df.style.opacity = '1';
+  setTimeout(() => { df.style.opacity = '0'; }, 260);
+}
+
+function triggerGameOver(reasonText) {
+  if (gameOver) return;
+  gameOver = true;
+  comboCount = 0;
+  document.getElementById('comboBanner').classList.remove('show');
+  sfxBoom();
+  flashDangerScreen();
+  triggerScreenShake(14);
+  if (reasonText) {
+    document.getElementById('gameOverDesc').innerHTML = reasonText;
+  }
+  document.getElementById('gameOverModal').classList.add('show');
+}
+
+function restartBattle() {
+  ensureAudio();
+  gameOver = false;
+  playerHp = maxPlayerHp;
+  coins = 300 + (dLvs[2] - 2) * 60;
+  ultEnergy = 85;
+  comboCount = 0;
+  for (let i = 0; i < 5; i++) rowBreached[i] = false;
+  bullets = [];
+  enemyBullets = [];
+  monsters = [];
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) grid[r][c] = null;
+  grid[0][0] = { type: 'coffee', lv: 1, cd: 0, hp: 160, maxHp: 160 };
+  grid[0][1] = { type: 'fire_key', lv: 1, cd: 10, hp: 220, maxHp: 220 };
+  grid[1][0] = { type: 'coffee', lv: 1, cd: 20, hp: 160, maxHp: 160 };
+  grid[1][1] = { type: 'keyboard', lv: 1, cd: 0, hp: 160, maxHp: 160 };
+  grid[2][0] = { type: 'thunder_pan', lv: 1, cd: 5, hp: 220, maxHp: 220 };
+  grid[3][1] = { type: 'keyboard', lv: 1, cd: 10, hp: 160, maxHp: 160 };
+  grid[4][1] = { type: 'sonic_king', lv: 1, cd: 12, hp: 220, maxHp: 220 };
+  document.getElementById('gameOverModal').classList.remove('show');
+  renderGridDOM();
+}
 const canvas = document.getElementById('actionCanvas');
 const ctx = canvas.getContext('2d');
 const FONT_STACK = '"PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
@@ -1559,6 +1678,10 @@ let tick = 0;
 function gameLoop() {
   tick++;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (gameOver) {
+    requestAnimationFrame(gameLoop);
+    return;
+  }
   if (skillBoostTimer > 0) skillBoostTimer--;
   if (comboDecayTimer > 0) {
     comboDecayTimer--;
@@ -1673,9 +1796,38 @@ function gameLoop() {
       }
     } else {
       m.x -= m.speed * gameSpeed;
-      if (m.x < COL_X[0] + 28) {
-        m.x = 680; // 撞击底线后重置回中场继续压迫
-        triggerScreenShake(8);
+      // 当怪物冲到最左侧第 1 列（打工人主工位门口）时触发严厉突破惩罚！
+      if (m.x < COL_X[0] + 34) {
+        m.hp = 0;
+        sfxBoom();
+        flashDangerScreen();
+        triggerScreenShake(12);
+        spawnParticles(COL_X[0], m.y, '#ef4444', 22);
+
+        if (!rowBreached[m.row]) {
+          // 第一次被冲破该行工位：该行打工人被抓走沦陷 + 扣除 35 点心态值 + 罚款 80 摸鱼币 + 连击中断！
+          rowBreached[m.row] = true;
+          const hpLoss = m.isBoss ? 50 : 35;
+          playerHp = Math.max(0, playerHp - hpLoss);
+          coins = Math.max(0, coins - 80);
+          comboCount = 0;
+          document.getElementById('comboBanner').classList.remove('show');
+          killBanners.push({
+            x: COL_X[0] + 95, y: m.y, vy: -1.8,
+            text: `🚨 工位沦陷! -${hpLoss}❤️ -80🪙`,
+            scale: 1.25, alpha: 1, tick: 0
+          });
+          renderGridDOM();
+          if (playerHp <= 0) {
+            triggerGameOver(`心态值已彻底归零（0/${maxPlayerHp}）！<br><b style="color:#b91c1c;">失败惩罚：本局连击清零、绩效摸鱼币被扣罚、本关防线彻底失守！</b>`);
+          }
+        } else {
+          // 已经沦陷的空虚工位再次被怪物冲穿 -> 直接触发防线彻底崩溃失败！
+          playerHp = 0;
+          renderGridDOM();
+          triggerGameOver(`第 ${m.row + 1} 行已沦陷的工位再次被【${m.title}】彻底击穿！<br><b style="color:#b91c1c;">失败惩罚：防线崩盘，你被老板当场抓去通宵加班！</b>`);
+        }
+        continue;
       }
 
       // 远程攻击：小怪和 Boss 在推进途中会朝同行最靠右的我方炮塔发射【🔴猩红催命弹】！
