@@ -2,8 +2,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>《打工人摸鱼防线》v16 · 5×10紧凑大种植阵地 + 凶猛怪潮 + 闪光连杀爽感版</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.json">
+<title>《打工人摸鱼防线》手机横版小游戏</title>
 <style>
   * {
     box-sizing: border-box;
@@ -11,22 +14,24 @@
     -webkit-user-select: none;
     -webkit-font-smoothing: antialiased;
   }
-  body {
+  html, body {
     margin: 0;
-    padding: 10px 16px;
-    background: radial-gradient(circle at 50% 0%, #1e293b 0%, #090d16 100%);
+    padding: 0;
+    width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
+    background: #0f172a;
     color: #f8fafc;
     font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    min-height: 100vh;
     justify-content: center;
+    touch-action: none;
+    overscroll-behavior: none;
   }
 
   .top-bar {
     width: 1280px;
-    max-width: 96vw;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -100,46 +105,35 @@
   }
   .audio-btn.muted { background: #334155; color: #cbd5e1; }
 
-  /* 1280 x 690 横屏手机真机外壳 */
+  /* 1280 x 690 游戏舞台主容器（绝对不设 max-width: 96vw，防止手机端挤压截断棋盘！） */
   .phone-frame {
     width: 1280px;
-    max-width: 96vw;
     height: 690px;
+    flex-shrink: 0;
     background: #18181b;
-    border-radius: 48px;
-    padding: 13px;
+    border-radius: 36px;
+    padding: 10px;
     box-shadow:
-      0 0 0 3px #3f3f46,
-      0 28px 65px rgba(0,0,0,0.75),
-      inset 0 0 12px rgba(255,255,255,0.12);
+      0 0 0 2px #3f3f46,
+      0 24px 55px rgba(0,0,0,0.7);
     position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
   }
-  .dynamic-island {
-    position: absolute;
-    left: 22px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 22px;
-    height: 98px;
-    background: #000;
-    border-radius: 999px;
-    z-index: 50;
-  }
+  .dynamic-island { display: none; }
 
   .game-screen {
     width: 100%;
     height: 100%;
-    border-radius: 36px;
+    border-radius: 28px;
     overflow: hidden;
     position: relative;
     background: linear-gradient(180deg, #fdfbf7 0%, #f1ece0 100%);
     display: none;
     flex-direction: column;
     justify-content: space-between;
-    padding: 14px 26px 14px 44px;
+    padding: 14px 24px;
     transition: transform 0.05s;
     color: #1e293b;
   }
@@ -764,31 +758,32 @@
   .pause-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
   .pause-actions .primary { grid-column: 1 / -1; }
 
-  /* 手机网页自适应舞台容器：在电脑端保持100%原尺寸，在手机端自动等比缩放铺满屏幕 */
+  /* 真·手机端全屏无边框适配（彻底去掉外部顶栏和假手机壳，1280×690 逻辑舞台完整无裁切铺满全屏！） */
   #stageWrapper {
     transform-origin: center center;
     display: flex;
     flex-direction: column;
     align-items: center;
+    flex-shrink: 0;
   }
-  @media (max-width: 1024px) {
-    body {
-      padding: 0;
-      overflow: hidden;
-      width: 100vw;
-      height: 100vh;
-    }
-    .recipe-bar { display: none; }
-    .phone-frame {
-      border-radius: 24px;
-      padding: 6px;
-      box-shadow: none;
-    }
-    .dynamic-island { display: none; }
-    .game-screen {
-      border-radius: 20px;
-      padding: 12px 18px;
-    }
+  body.mobile-mode .top-bar {
+    display: none !important;
+  }
+  body.mobile-mode .phone-frame {
+    width: 1280px !important;
+    height: 690px !important;
+    max-width: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+  body.mobile-mode .game-screen {
+    border-radius: 0 !important;
+    padding: 12px 24px !important;
+  }
+  body.mobile-rotated .drag-ghost {
+    transform: rotate(90deg) scale(1.12);
   }
 </style>
 </head>
@@ -857,6 +852,7 @@
         </div>
         <button class="mini-pill-btn" id="speedBtn" onclick="toggleSpeed()">⏩ 1x</button>
         <button class="mini-pill-btn pause-btn" id="pauseBtn" onclick="togglePause()" title="暂停 / 继续（快捷键 P 或 Esc）">⏸ 暂停</button>
+        <button class="mini-pill-btn" id="hudAudioBtn" onclick="toggleAudio()" title="音效开关">🔇</button>
       </div>
 
       <div class="hud-group">
@@ -1164,9 +1160,10 @@ function toggleAudio() {
   ensureAudio();
   audioEnabled = !audioEnabled;
   const btn = document.getElementById('bgmBtn');
+  const hudBtn = document.getElementById('hudAudioBtn');
   if (audioEnabled) {
-    btn.innerText = '🔊 音效 & BGM 已开启';
-    btn.classList.remove('muted');
+    if (btn) { btn.innerText = '🔊 音效 & BGM 已开启'; btn.classList.remove('muted'); }
+    if (hudBtn) hudBtn.innerText = '🔊';
     sfxMerge();
     if (!bgmTimer) {
       bgmTimer = setInterval(() => {
@@ -1176,8 +1173,8 @@ function toggleAudio() {
       }, 210);
     }
   } else {
-    btn.innerText = '🔊 开启音效 & BGM';
-    btn.classList.add('muted');
+    if (btn) { btn.innerText = '🔊 开启音效 & BGM'; btn.classList.add('muted'); }
+    if (hudBtn) hudBtn.innerText = '🔇';
   }
 }
 window.addEventListener('pointerdown', () => { if (!audioEnabled) toggleAudio(); }, { once: true });
@@ -1562,9 +1559,16 @@ let flyingCoins = [];
 let shockwaves = [];
 
 document.getElementById('boardWrap').addEventListener('pointerdown', (e) => {
+  if (isPaused || gameOver) return;
   const rect = canvas.getBoundingClientRect();
-  const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
-  const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+  let mx, my;
+  if (isPortraitRotated) {
+    mx = (e.clientY - rect.top) * (canvas.width / rect.height);
+    my = (rect.right - e.clientX) * (canvas.height / rect.width);
+  } else {
+    mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+    my = (e.clientY - rect.top) * (canvas.height / rect.height);
+  }
   for (let m of monsters) {
     if (Math.hypot(mx - m.x, my - m.y) < 42) {
       damageMonster(m, 65, true, '#f43f5e');
@@ -2440,40 +2444,60 @@ function showTooltip(u, r, cIdx, cellEl) {
   document.getElementById('ttSynergy').innerHTML = meta.synergy;
   document.getElementById('ttQuote').innerText = meta.quote;
 
-  const wrapRect = document.getElementById('boardWrap').getBoundingClientRect();
-  const cellRect = cellEl.getBoundingClientRect();
-  let left = cellRect.left - wrapRect.left + cellRect.width / 2 - 127;
-  left = Math.max(8, Math.min(wrapRect.width - 262, left));
-  let top = cellRect.top - wrapRect.top - 142;
-  if (top < 0) top = cellRect.bottom - wrapRect.top + 8;
+  const boardEl = document.getElementById('chessboard');
+  const cx = boardEl.offsetLeft + cellEl.offsetLeft + cellEl.offsetWidth / 2;
+  const cy = boardEl.offsetTop + cellEl.offsetTop;
+  let left = cx - 127;
+  left = Math.max(8, Math.min(boardEl.offsetWidth - 262, left));
+  let top = cy - 142;
+  if (top < 0) top = cy + cellEl.offsetHeight + 8;
   tt.style.left = `${left}px`; tt.style.top = `${top}px`;
   tt.classList.add('show');
 }
 function hideTooltip() { document.getElementById('tooltip').classList.remove('show'); }
 
-// ==================== 5. 手机网页 & 电脑端全自动等比缩放适配 ====================
+// ==================== 5. 真·手机网页全屏无裁切适配（横屏直接铺满，竖屏自动旋转 90° 完整铺满） ====================
+let isPortraitRotated = false;
 function fitMobileAndDesktopViewport() {
   const wrapper = document.getElementById('stageWrapper');
   if (!wrapper) return;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const baseW = 1300;
-  const baseH = 750;
+  const isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+  const isMobile = isTouchDevice || Math.min(vw, vh) <= 820 || vw <= 1024;
 
-  if (vw >= 1300 && vh >= 750) {
-    wrapper.style.transform = 'none';
-    return;
-  }
-  // 手机竖屏打开时自动旋转90度铺满全屏，手机横屏或小窗口时直接等比缩放
-  if (vw < vh && vw <= 900) {
-    const scale = Math.min(vh / baseW, vw / baseH) * 0.98;
-    wrapper.style.transform = `rotate(90deg) scale(${scale})`;
+  document.body.classList.toggle('mobile-mode', isMobile);
+
+  if (isMobile) {
+    // 手机模式：隐藏外部桌面栏与假手机壳，逻辑画布严格锁定 1280 × 690
+    const baseW = 1280;
+    const baseH = 690;
+    if (vw < vh) {
+      isPortraitRotated = true;
+      document.body.classList.add('mobile-rotated');
+      const scale = Math.min(vh / baseW, vw / baseH);
+      wrapper.style.transform = `rotate(90deg) scale(${scale})`;
+    } else {
+      isPortraitRotated = false;
+      document.body.classList.remove('mobile-rotated');
+      const scale = Math.min(vw / baseW, vh / baseH);
+      wrapper.style.transform = `scale(${scale})`;
+    }
   } else {
-    const scale = Math.min(vw / baseW, vh / baseH) * 0.98;
-    wrapper.style.transform = `scale(${scale})`;
+    isPortraitRotated = false;
+    document.body.classList.remove('mobile-rotated');
+    const baseW = 1300;
+    const baseH = 746;
+    if (vw >= baseW && vh >= baseH) {
+      wrapper.style.transform = 'none';
+    } else {
+      const scale = Math.min(vw / baseW, vh / baseH) * 0.98;
+      wrapper.style.transform = `scale(${scale})`;
+    }
   }
 }
 window.addEventListener('resize', fitMobileAndDesktopViewport);
+window.addEventListener('orientationchange', () => setTimeout(fitMobileAndDesktopViewport, 120));
 fitMobileAndDesktopViewport();
 
 renderGridDOM();
