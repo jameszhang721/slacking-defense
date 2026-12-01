@@ -678,14 +678,52 @@
   .talent-card.done { background: #ecfdf5; border-color: #10b981; }
   .talent-card.ready { background: #fffbeb; border-color: #f59e0b; box-shadow: 0 4px 0 #d97706; }
 
-  /* 拖拽跟随手指/鼠标的悬浮图标与落点高亮 */
+  /* 操作状态：颜色即语义，格子内不再放遮挡文字 */
   .cell { touch-action: none; }
-  .cell.drop-target {
-    outline: 4px solid #3b82f6 !important;
-    background: rgba(219, 234, 254, 0.9) !important;
-    transform: scale(1.06);
-    z-index: 28;
+  .cell.drag-source {
+    opacity: 0.48;
+    outline: 3px solid #94a3b8;
+    transform: scale(0.94);
   }
+  .cell.upgrade-target {
+    outline: 4px solid #10b981;
+    box-shadow: 0 0 0 3px rgba(16,185,129,0.18), 0 0 16px rgba(16,185,129,0.45);
+  }
+  .cell.fusion-target {
+    outline: 4px solid #a855f7;
+    box-shadow: 0 0 0 3px rgba(168,85,247,0.18), 0 0 18px rgba(168,85,247,0.5);
+  }
+  .cell.move-target {
+    outline: 3px dashed #3b82f6;
+    background: rgba(239,246,255,0.92) !important;
+  }
+  .cell.upgrade-target::after,
+  .cell.fusion-target::after,
+  .cell.move-target::after {
+    position: absolute;
+    top: 3px;
+    right: 4px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 18px;
+    text-align: center;
+    z-index: 26;
+    pointer-events: none;
+  }
+  .cell.upgrade-target::after { content: "+1"; background: #059669; }
+  .cell.fusion-target::after { content: "✦"; background: #9333ea; }
+  .cell.move-target::after { content: "→"; background: #2563eb; }
+  .cell.drop-target {
+    outline: 5px solid #f59e0b !important;
+    box-shadow: 0 0 0 4px rgba(245,158,11,0.28), 0 0 22px rgba(245,158,11,0.72) !important;
+    transform: scale(1.07);
+    z-index: 29;
+  }
+  .fuse-hint-tag { display: none !important; }
   .drag-ghost {
     position: fixed;
     width: 68px;
@@ -704,6 +742,27 @@
     pointer-events: none;
     transform: scale(1.12);
   }
+  .action-hint {
+    max-width: 280px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #475569;
+  }
+  .pause-btn { min-width: 76px; justify-content: center; }
+  .pause-btn.paused { background: #dc2626; color: #fff; border-color: #fecaca; }
+  .pause-menu {
+    background: #fff;
+    border-radius: 26px;
+    padding: 28px 34px;
+    text-align: center;
+    color: #1e293b;
+    border: 4px solid #38bdf8;
+    box-shadow: 0 20px 50px rgba(15,23,42,0.4);
+    min-width: 420px;
+  }
+  .pause-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+  .pause-actions .primary { grid-column: 1 / -1; }
 
   /* 手机网页自适应舞台容器：在电脑端保持100%原尺寸，在手机端自动等比缩放铺满屏幕 */
   #stageWrapper {
@@ -797,6 +856,7 @@
           <span style="color:#d97706;">五路总攻波</span>
         </div>
         <button class="mini-pill-btn" id="speedBtn" onclick="toggleSpeed()">⏩ 1x</button>
+        <button class="mini-pill-btn pause-btn" id="pauseBtn" onclick="togglePause()" title="暂停 / 继续（快捷键 P 或 Esc）">⏸ 暂停</button>
       </div>
 
       <div class="hud-group">
@@ -812,8 +872,8 @@
 
     <div class="board-wrap" id="boardWrap">
       <div class="zone-labels">
-        <div class="z-label ally"><span class="z-dot" style="background:#10b981;"></span>我方 5×4 紧凑大种植区（按住装备直接拖动到另一格即可合成/融合！）</div>
-        <div class="z-label enemy">（◂ 五路凶猛怪潮：发射红弹轰击炮塔 + 越线狂啃！）敌方 5×5 入侵区<span class="z-dot" style="background:#be123c;"></span></div>
+        <div class="z-label ally"><span class="z-dot" style="background:#10b981;"></span><span id="actionHint" class="action-hint">拖动装备到目标格：绿色升级 · 紫色融合 · 蓝色换位</span></div>
+        <div class="z-label enemy">（◂ 小怪会发射红弹并冲锋啃塔）敌方入侵区<span class="z-dot" style="background:#be123c;"></span></div>
       </div>
 
       <div class="chessboard" id="chessboard"></div>
@@ -928,6 +988,20 @@
             🔄 重新布防挑战本关
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 暂停控制层：继续、重开、局外养成 -->
+  <div class="ult-modal" id="pauseModal">
+    <div class="pause-menu">
+      <div style="font-size:52px; line-height:1;">⏸</div>
+      <div style="font-size:22px; font-weight:800; margin-top:8px;">已暂停 · 喝口咖啡再战</div>
+      <div style="font-size:13px; color:#64748b; margin-top:6px;">怪物、子弹、Boss 技能和所有计时均已冻结</div>
+      <div class="pause-actions">
+        <button class="spawn-btn primary" style="justify-content:center; color:#78350f; font-weight:800;" onclick="togglePause(false)">▶ 继续游戏</button>
+        <button class="icon-skill-btn" style="justify-content:center;" onclick="restartBattle()">🔄 重新开始</button>
+        <button class="icon-skill-btn" style="justify-content:center;" onclick="switchTab(2)">🪑 局外养成</button>
       </div>
     </div>
   </div>
@@ -1175,6 +1249,11 @@ function getFusionResult(typeA, typeB) {
 let coins = 300, gems = 1200, tp = 2;
 let playerHp = 100, maxPlayerHp = 100;
 let gameOver = false;
+let isPaused = false;
+let dragState = null;
+let activePointerId = null;
+let longPressTimer = null;
+let hoverDropCell = null;
 // 第 1 列 5 个打工人主工位状态（false = 正常在岗 🧑‍💻，true = 已被怪攻破抓去加班 🚨）
 const rowBreached = [false, false, false, false, false];
 let ultEnergy = 85;
@@ -1238,6 +1317,7 @@ function renderGridDOM() {
   for (let r = 0; r < 5; r++) {
     for (let c = 0; c < 10; c++) {
       const div = document.createElement('div');
+      div.id = `cell-${r}-${c}`;
       div.className = 'cell';
       if (c === 0) {
         div.classList.add('home-col');
@@ -1260,12 +1340,8 @@ function renderGridDOM() {
           let fuseHint = '';
           if (srcUnit && !(selectedPos.r === r && selectedPos.c === c - 1)) {
             const fusedType = getFusionResult(srcUnit.type, u.type);
-            if (fusedType) {
+            if (fusedType || (srcUnit.type === u.type && srcUnit.lv === u.lv)) {
               div.classList.add('can-fuse');
-              fuseHint = `<span class="fuse-hint-tag">🧬${UNIT_META[fusedType].icon}</span>`;
-            } else if (srcUnit.type === u.type && srcUnit.lv === u.lv) {
-              div.classList.add('can-fuse');
-              fuseHint = `<span class="fuse-hint-tag">⬆️Lv.${u.lv + 1}</span>`;
             }
           }
 
@@ -1296,6 +1372,7 @@ function renderGridDOM() {
     }
   }
   document.getElementById('sellBtn').classList.toggle('show', !!selectedPos);
+  refreshOperationHints();
   updateHUD();
 }
 
@@ -1415,8 +1492,27 @@ function triggerGameOver(reasonText) {
   document.getElementById('gameOverModal').classList.add('show');
 }
 
+function togglePause(force) {
+  if (gameOver) return;
+  const next = typeof force === 'boolean' ? force : !isPaused;
+  isPaused = next;
+  document.getElementById('pauseModal').classList.toggle('show', next);
+  const btn = document.getElementById('pauseBtn');
+  btn.classList.toggle('paused', next);
+  btn.innerText = next ? '▶ 继续' : '⏸ 暂停';
+  if (next) {
+    cancelActiveDrag();
+    hideTooltip();
+  }
+}
+
 function restartBattle() {
   ensureAudio();
+  isPaused = false;
+  gameOver = false;
+  document.getElementById('pauseModal').classList.remove('show');
+  document.getElementById('pauseBtn').classList.remove('paused');
+  document.getElementById('pauseBtn').innerText = '⏸ 暂停';
   gameOver = false;
   playerHp = maxPlayerHp;
   coins = 300 + (dLvs[2] - 2) * 60;
@@ -1676,6 +1772,10 @@ function drawCrispMonster(m, tick) {
 
 let tick = 0;
 function gameLoop() {
+  if (isPaused || gameOver) {
+    requestAnimationFrame(gameLoop);
+    return;
+  }
   tick++;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (gameOver) {
@@ -2016,9 +2116,75 @@ function gameLoop() {
 }
 
 // ==================== 4. 丝滑手指/鼠标拖拽合成 + 点击合成双支持 ====================
-let dragState = null;
+function previewCellAction(sr, sc, tr, tc) {
+  const src = grid[sr]?.[sc];
+  if (!src) return { kind: 'none', text: '拖动装备到目标格：绿色升级 · 紫色融合 · 蓝色换位', className: '' };
+  if (sr === tr && sc === tc) return { kind: 'none', text: `已选中 ${UNIT_META[src.type].icon} ${UNIT_META[src.type].name}，点击或拖到目标格`, className: '' };
+  const dst = grid[tr]?.[tc];
+  if (!dst) return { kind: 'move', text: `松手移动 → ${UNIT_META[src.type].name} 到第 ${tr + 1} 行第 ${tc + 1} 列`, className: 'move-target' };
+  const fusedType = getFusionResult(src.type, dst.type);
+  if (fusedType) {
+    return { kind: 'fusion', text: `松手融合 → ${UNIT_META[fusedType].icon} ${UNIT_META[fusedType].name}`, className: 'fusion-target' };
+  }
+  if (src.type === dst.type && src.lv === dst.lv) {
+    return { kind: 'upgrade', text: `松手升级 → ${UNIT_META[src.type].icon} Lv.${src.lv + 1}`, className: 'upgrade-target' };
+  }
+  return { kind: 'swap', text: `松手交换 → ${UNIT_META[src.type].name} ↔ ${UNIT_META[dst.type].name}`, className: 'move-target' };
+}
+
+function setActionHint(text) {
+  const el = document.getElementById('actionHint');
+  if (el) el.innerText = text;
+}
+
+function refreshOperationHints() {
+  document.querySelectorAll('.cell.upgrade-target, .cell.fusion-target, .cell.move-target, .cell.drag-source').forEach(el => {
+    el.classList.remove('upgrade-target', 'fusion-target', 'move-target', 'drag-source');
+  });
+  if (!selectedPos) {
+    setActionHint('拖动装备到目标格：绿色升级 · 紫色融合 · 蓝色换位');
+    return;
+  }
+  const src = grid[selectedPos.r]?.[selectedPos.c];
+  if (!src) { selectedPos = null; setActionHint('拖动装备到目标格进行合成'); return; }
+  document.getElementById(`cell-${selectedPos.r}-${selectedPos.c + 1}`)?.classList.add('drag-source');
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 4; c++) {
+      const p = previewCellAction(selectedPos.r, selectedPos.c, r, c);
+      if (p.kind !== 'none') {
+        document.getElementById(`cell-${r}-${c + 1}`)?.classList.add(p.className);
+      }
+    }
+  }
+  if (!dragState?.dragging) {
+    setActionHint(`已选中 ${UNIT_META[src.type].icon} ${UNIT_META[src.type].name}：绿色升级 · 紫色融合 · 蓝色换位`);
+  }
+}
+
+function markDropTarget(cell, text) {
+  if (hoverDropCell && hoverDropCell !== cell) hoverDropCell.classList.remove('drop-target');
+  hoverDropCell = cell || null;
+  if (hoverDropCell) hoverDropCell.classList.add('drop-target');
+  if (text) setActionHint(text);
+}
+
+function clearLongPress() {
+  if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+}
+
+function cancelActiveDrag() {
+  clearLongPress();
+  dragState = null;
+  activePointerId = null;
+  document.getElementById('dragGhost').style.display = 'none';
+  if (hoverDropCell) hoverDropCell.classList.remove('drop-target');
+  hoverDropCell = null;
+  selectedPos = null;
+  renderGridDOM();
+}
 
 function mergeOrMoveCells(sr, sc, tr, tc) {
+  if (isPaused || gameOver) return;
   if (sr === tr && sc === tc) return;
   const src = grid[sr][sc];
   if (!src) return;
@@ -2065,59 +2231,76 @@ function mergeOrMoveCells(sr, sc, tr, tc) {
 }
 
 function onCellPointerDown(e, r, cIdx) {
+  if (isPaused || gameOver) return;
   ensureAudio();
-  e.preventDefault();
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
   const u = grid[r][cIdx];
   if (!u) {
     if (selectedPos) mergeOrMoveCells(selectedPos.r, selectedPos.c, r, cIdx);
     return;
   }
+  e.preventDefault();
   hideTooltip();
-  dragState = {
-    r, c: cIdx,
-    startX: e.clientX,
-    startY: e.clientY,
-    dragging: false,
-    unit: u
-  };
+  clearLongPress();
+  activePointerId = e.pointerId;
+  e.currentTarget.setPointerCapture?.(e.pointerId);
+  dragState = { r, c: cIdx, startX: e.clientX, startY: e.clientY, dragging: false, unit: u, pointerId: e.pointerId };
+  longPressTimer = setTimeout(() => {
+    if (dragState && !dragState.dragging) {
+      const el = document.getElementById(`cell-${r}-${cIdx + 1}`);
+      if (el) showTooltip(u, r, cIdx, el);
+    }
+  }, 480);
 }
 
 window.addEventListener('pointermove', (e) => {
-  if (!dragState) return;
+  if (!dragState || e.pointerId !== activePointerId) return;
   const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
+  if (dist > 4) clearLongPress();
   const ghost = document.getElementById('dragGhost');
-  if (!dragState.dragging && dist > 6) {
+  if (!dragState.dragging && dist > 5) {
     dragState.dragging = true;
+    hideTooltip();
     selectedPos = { r: dragState.r, c: dragState.c };
     renderGridDOM();
     ghost.innerText = UNIT_META[dragState.unit.type].icon;
     ghost.style.display = 'flex';
   }
-  if (dragState.dragging) {
-    ghost.style.left = `${e.clientX}px`;
-    ghost.style.top = `${e.clientY}px`;
-    document.querySelectorAll('.cell.drop-target').forEach(el => el.classList.remove('drop-target'));
-    const under = document.elementFromPoint(e.clientX, e.clientY);
-    const targetCell = under && under.closest('.cell[data-r][data-c]');
-    if (targetCell) targetCell.classList.add('drop-target');
+  if (!dragState.dragging) return;
+  e.preventDefault();
+  ghost.style.left = `${e.clientX}px`;
+  ghost.style.top = `${e.clientY}px`;
+  const under = document.elementFromPoint(e.clientX, e.clientY);
+  const targetCell = under && under.closest('.cell[data-r][data-c]');
+  if (targetCell) {
+    const tr = Number(targetCell.dataset.r), tc = Number(targetCell.dataset.c);
+    const p = previewCellAction(dragState.r, dragState.c, tr, tc);
+    markDropTarget(targetCell, p.text);
+  } else {
+    markDropTarget(null, '拖到棋盘外松手 = 取消，不改动装备');
   }
-});
+}, { passive: false });
 
 window.addEventListener('pointerup', (e) => {
-  if (!dragState) return;
+  if (!dragState || e.pointerId !== activePointerId) return;
+  clearLongPress();
   const st = dragState;
   dragState = null;
-  const ghost = document.getElementById('dragGhost');
-  ghost.style.display = 'none';
-  document.querySelectorAll('.cell.drop-target').forEach(el => el.classList.remove('drop-target'));
+  activePointerId = null;
+  document.getElementById('dragGhost').style.display = 'none';
+  if (hoverDropCell) hoverDropCell.classList.remove('drop-target');
+  hoverDropCell = null;
 
   if (st.dragging) {
     const under = document.elementFromPoint(e.clientX, e.clientY);
+    if (under && under.closest('#sellBtn')) {
+      selectedPos = { r: st.r, c: st.c };
+      sellSelectedUnit();
+      return;
+    }
     const targetCell = under && under.closest('.cell[data-r][data-c]');
     if (targetCell) {
-      const tr = Number(targetCell.dataset.r);
-      const tc = Number(targetCell.dataset.c);
-      mergeOrMoveCells(st.r, st.c, tr, tc);
+      mergeOrMoveCells(st.r, st.c, Number(targetCell.dataset.r), Number(targetCell.dataset.c));
     } else {
       selectedPos = null;
       renderGridDOM();
@@ -2127,7 +2310,10 @@ window.addEventListener('pointerup', (e) => {
   }
 });
 
+window.addEventListener('pointercancel', cancelActiveDrag);
+
 function onClickBuild(r, cIdx) {
+  if (isPaused || gameOver) return;
   const clicked = grid[r][cIdx];
   if (!selectedPos) {
     if (clicked) { selectedPos = { r, c: cIdx }; playTone(460, 0.05, 'sine', 0.12); renderGridDOM(); }
@@ -2138,6 +2324,7 @@ function onClickBuild(r, cIdx) {
 }
 
 function spawnUnit() {
+  if (isPaused || gameOver) return;
   ensureAudio();
   if (coins < 50) { addFloatDmg(980, 380, '摸鱼币不足!', '#ef4444', true); return; }
   const empties = [];
@@ -2164,6 +2351,7 @@ function sellSelectedUnit() {
 }
 
 function tryCastUlt() {
+  if (isPaused || gameOver) return;
   ensureAudio();
   ultEnergy = 100;
   sfxBoom();
@@ -2187,12 +2375,14 @@ function executeEvolution(kind) {
 }
 
 function toggleSpeed() {
+  if (isPaused || gameOver) return;
   gameSpeed = gameSpeed === 1 ? 2 : 1;
   const btn = document.getElementById('speedBtn');
   btn.classList.toggle('active-blue', gameSpeed === 2);
   btn.innerText = `⏩ ${gameSpeed}x`;
 }
 function useActiveSkill(kind) {
+  if (isPaused || gameOver) return;
   if (kind === 'coffee' && coins >= 30) { coins -= 30; skillBoostTimer = 260; sfxMerge(); addFloatDmg(360, 200, '全军攻速狂飙!', '#f59e0b', true); }
   if (kind === 'shock' && coins >= 40) {
     coins -= 40; sfxBoom(); triggerScreenShake(9);
@@ -2202,11 +2392,23 @@ function useActiveSkill(kind) {
 }
 
 function switchTab(n) {
+  if (n === 2 && !gameOver) togglePause(true);
+  if (n === 1 && !gameOver) togglePause(false);
   document.getElementById('screen1').classList.toggle('active', n === 1);
   document.getElementById('screen2').classList.toggle('active', n === 2);
   document.getElementById('tab1').classList.toggle('active', n === 1);
   document.getElementById('tab2').classList.toggle('active', n === 2);
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && !gameOver && !isPaused) togglePause(true);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
+    e.preventDefault();
+    togglePause();
+  }
+});
 
 const dLvs = [2, 3, 2, 2];
 function upDesk(idx) {
