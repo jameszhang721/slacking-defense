@@ -846,9 +846,9 @@
 
       <div class="hud-group">
         <div class="pill">
-          <span style="color:#0f172a;">第 1 关</span>
+          <span style="color:#0f172a;" id="stageLabel">第 1 关</span>
           <span style="color:#cbd5e1;">·</span>
-          <span style="color:#d97706;">五路总攻波</span>
+          <span style="color:#d97706;" id="waveLabel">准备开始</span>
         </div>
         <button class="mini-pill-btn" id="speedBtn" onclick="toggleSpeed()">⏩ 1x</button>
         <button class="mini-pill-btn pause-btn" id="pauseBtn" onclick="togglePause()" title="暂停 / 继续（快捷键 P 或 Esc）">⏸ 暂停</button>
@@ -1000,9 +1000,34 @@
         <button class="icon-skill-btn" style="justify-content:center;" onclick="switchTab(2)">🪑 局外养成</button>
       </div>
     </div>
-  </div>
+    <!-- 3. 开局入口 -->
+    <div class="ult-modal show" id="startModal">
+      <div class="pause-menu" style="min-width:460px;border-color:#f59e0b;">
+        <div style="font-size:56px; line-height:1;">☕⌨️</div>
+        <div style="font-size:24px; font-weight:800; margin-top:8px;">打工人摸鱼防线</div>
+        <div style="font-size:14px; color:#64748b; margin-top:8px; line-height:1.6;">拖动装备合成 / 跨种融合，守住五路工位<br>每关 4 波，最后击败催命甲方 Boss！</div>
+        <div class="pause-actions">
+          <button class="spawn-btn primary" style="justify-content:center; color:#78350f; font-weight:800;" onclick="startStage(1)">▶ 开始第 1 关</button>
+          <button class="icon-skill-btn" style="justify-content:center;" onclick="startStage(2)">第 2 关 · 中等</button>
+          <button class="icon-skill-btn" style="justify-content:center;" onclick="startStage(3)">第 3 关 · 困难</button>
+        </div>
+      </div>
+    </div>
 
-  <!-- ==================== 画面 2：大屏局外养成 ==================== -->
+    <!-- 4. 通关奖励 -->
+    <div class="ult-modal" id="clearModal">
+      <div class="pause-menu" style="min-width:460px;border-color:#10b981;">
+        <div style="font-size:56px; line-height:1;">🏆</div>
+        <div style="font-size:24px; font-weight:800; margin-top:8px;" id="clearTitle">摸鱼成功！</div>
+        <div style="font-size:14px; color:#64748b; margin-top:8px; line-height:1.6;" id="clearDesc">获得 +250💎 与 +1⭐ 天赋点</div>
+        <div class="pause-actions">
+          <button class="spawn-btn primary" style="justify-content:center; color:#78350f; font-weight:800;" onclick="nextStageAction()">🚀 挑战下一关</button>
+          <button class="icon-skill-btn" style="justify-content:center;" onclick="restartBattle()">🔄 重玩本关</button>
+          <button class="icon-skill-btn" style="justify-content:center;" onclick="switchTab(2)">🪑 局外养成</button>
+        </div>
+      </div>
+    </div>
+  </div>
   <div class="game-screen" id="screen2">
     <div class="hud-top">
       <div class="pill">
@@ -1262,6 +1287,20 @@ let bountyKills = 3, bountyTarget = 5, relicsCollected = 1;
 const RELIC_ICONS = ['🧋', '🖨️', '🧧'];
 let evoSplit = 0, evoBounce = 0, evoBlast = 0;
 
+// 关卡与波次进度：每关 4 波，难度递增，不再无限刷怪
+let gameStarted = false;
+let stageCleared = false;
+let currentStage = 1;
+let currentWave = 0;
+let waveSpawnRemaining = 0;
+let waveSpawnCooldown = 0;
+const STAGE_CONFIG = {
+  1: { name: '第 1 关 · 试用期', hp: 1.0, speed: 1.0, waves: [3, 5, 6, 5] },
+  2: { name: '第 2 关 · 周报突袭', hp: 1.55, speed: 1.18, waves: [5, 7, 8, 6] },
+  3: { name: '第 3 关 · 年底大考', hp: 2.25, speed: 1.35, waves: [6, 8, 9, 8] }
+};
+const WAVE_TITLES = ['第 1 波 · 试探', '第 2 波 · 需求突袭', '第 3 波 · Bug 狂潮', '最终波 · Boss 决战'];
+
 // 连击特效计数（Combo，无“爽爽爽”文字）
 let comboCount = 0;
 let comboDecayTimer = 0;
@@ -1376,6 +1415,8 @@ function renderGridDOM() {
 function updateHUD() {
   document.getElementById('coinText').innerText = coins;
   document.getElementById('gemHud').innerText = gems;
+  document.getElementById('stageLabel').innerText = STAGE_CONFIG[currentStage].name;
+  document.getElementById('waveLabel').innerText = gameStarted ? `${WAVE_TITLES[currentWave]} · 剩余 ${monsters.filter(m => m.hp > 0).length + waveSpawnRemaining}` : '准备开始';
   const hpPct = Math.max(0, (playerHp / maxPlayerHp) * 100);
   const hf = document.getElementById('hpFill');
   if (hf) {
@@ -1503,33 +1544,101 @@ function togglePause(force) {
   }
 }
 
-function restartBattle() {
+function startWave(index) {
+  currentWave = index;
+  const cfg = STAGE_CONFIG[currentStage];
+  waveSpawnRemaining = cfg.waves[index];
+  waveSpawnCooldown = 45;
+  addFloatDmg(620, 210, WAVE_TITLES[index], index === 3 ? '#dc2626' : '#7c3aed', true);
+  updateHUD();
+}
+
+function spawnWaveMonster() {
+  const cfg = STAGE_CONFIG[currentStage];
+  const r = Math.floor(Math.random() * 5);
+  const isBoss = currentWave === 3 && waveSpawnRemaining === 1;
+  const kinds = isBoss ? ['boss'] : (currentWave === 0 ? ['dot'] : (currentWave === 1 ? ['dot', 'doc'] : ['dot', 'doc', 'bug']));
+  const kind = kinds[Math.floor(Math.random() * kinds.length)];
+  const base = {
+    dot: { icon: '💬', title: '分裂红点怪', bg: '#991b1b', border: '#fca5a5', hp: 185, speed: 0.65 },
+    doc: { icon: '📑', title: '护盾改道怪', bg: '#1e3a8a', border: '#93c5fd', hp: 330, speed: 0.52, shield: 120 },
+    bug: { icon: '🐞', title: '闪现Bug怪', bg: '#065f46', border: '#6ee7b7', hp: 230, speed: 0.62 },
+    boss: { icon: '👹', title: '催命甲方BOSS', bg: '#4c1d95', border: '#fde047', hp: 780, speed: 0.38 }
+  }[kind];
+  const hp = Math.round(base.hp * cfg.hp * (1 + currentWave * 0.16));
+  monsters.push({
+    id: nextMobId++, row: r, y: ROW_Y[r], x: 1090,
+    hp, maxHp: hp, kind, icon: base.icon, title: base.title,
+    bg: base.bg, border: base.border, isBoss: kind === 'boss',
+    shield: base.shield || 0, switched: false, blinkCd: 80, atkCd: 20,
+    speed: base.speed * cfg.speed, hitFlash: 0, squash: 0, phase: Math.random() * 3
+  });
+  waveSpawnRemaining--;
+  waveSpawnCooldown = Math.max(42, 105 - currentStage * 10 - currentWave * 10);
+}
+
+function completeStage() {
+  if (stageCleared) return;
+  stageCleared = true;
+  gameStarted = false;
+  gems += 250;
+  tp += 1;
+  document.getElementById('gemVal').innerText = gems;
+  document.getElementById('tpVal').innerText = tp;
+  document.getElementById('clearTitle').innerText = `${STAGE_CONFIG[currentStage].name} · 通关！`;
+  document.getElementById('clearDesc').innerText = currentStage < 3
+    ? `获得 +250💎 与 +1⭐ 天赋点！下一关怪物血量、速度和数量全面提升。`
+    : `获得 +250💎 与 +1⭐ 天赋点！已通关当前三章，可重玩或去局外继续强化。`;
+  document.getElementById('clearModal').classList.add('show');
+  sfxMerge();
+  updateHUD();
+}
+
+function nextStageAction() {
+  startStage(currentStage < 3 ? currentStage + 1 : 1);
+}
+
+function startStage(stageNum) {
   ensureAudio();
+  currentStage = Math.max(1, Math.min(3, stageNum));
+  gameStarted = true;
+  stageCleared = false;
+  gameOver = false;
   isPaused = false;
-  gameOver = false;
-  document.getElementById('pauseModal').classList.remove('show');
-  document.getElementById('pauseBtn').classList.remove('paused');
-  document.getElementById('pauseBtn').innerText = '⏸ 暂停';
-  gameOver = false;
   playerHp = maxPlayerHp;
   coins = 300 + (dLvs[2] - 2) * 60;
-  ultEnergy = 85;
+  ultEnergy = 45;
   comboCount = 0;
   for (let i = 0; i < 5; i++) rowBreached[i] = false;
   bullets = [];
   enemyBullets = [];
   monsters = [];
+  particles = [];
+  floatTexts = [];
+  killBanners = [];
+  selectedPos = null;
+  document.getElementById('startModal').classList.remove('show');
+  document.getElementById('clearModal').classList.remove('show');
+  document.getElementById('gameOverModal').classList.remove('show');
+  document.getElementById('pauseModal').classList.remove('show');
+  document.getElementById('pauseBtn').classList.remove('paused');
+  document.getElementById('pauseBtn').innerText = '⏸ 暂停';
   for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) grid[r][c] = null;
   grid[0][0] = { type: 'coffee', lv: 1, cd: 0, hp: 160, maxHp: 160 };
-  grid[0][1] = { type: 'fire_key', lv: 1, cd: 10, hp: 220, maxHp: 220 };
-  grid[1][0] = { type: 'coffee', lv: 1, cd: 20, hp: 160, maxHp: 160 };
-  grid[1][1] = { type: 'keyboard', lv: 1, cd: 0, hp: 160, maxHp: 160 };
-  grid[2][0] = { type: 'thunder_pan', lv: 1, cd: 5, hp: 220, maxHp: 220 };
-  grid[3][1] = { type: 'keyboard', lv: 1, cd: 10, hp: 160, maxHp: 160 };
-  grid[4][1] = { type: 'sonic_king', lv: 1, cd: 12, hp: 220, maxHp: 220 };
-  document.getElementById('gameOverModal').classList.remove('show');
+  grid[0][1] = { type: 'keyboard', lv: 1, cd: 0, hp: 160, maxHp: 160 };
+  grid[2][0] = { type: 'coffee', lv: 1, cd: 20, hp: 160, maxHp: 160 };
+  grid[2][1] = { type: 'pan', lv: 1, cd: 15, hp: 180, maxHp: 180 };
+  grid[4][0] = { type: 'headphone', lv: 1, cd: 0, hp: 160, maxHp: 160 };
+  if (currentStage >= 2) grid[1][1] = { type: 'fire_key', lv: 1, cd: 10, hp: 220, maxHp: 220 };
+  if (currentStage >= 3) grid[3][1] = { type: 'thunder_pan', lv: 1, cd: 5, hp: 220, maxHp: 220 };
+  startWave(0);
   renderGridDOM();
 }
+
+function restartBattle() {
+  startStage(currentStage);
+}
+
 const canvas = document.getElementById('actionCanvas');
 const ctx = canvas.getContext('2d');
 const FONT_STACK = '"PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
@@ -1776,7 +1885,7 @@ function drawCrispMonster(m, tick) {
 
 let tick = 0;
 function gameLoop() {
-  if (isPaused || gameOver) {
+  if (isPaused || gameOver || !gameStarted || stageCleared) {
     requestAnimationFrame(gameLoop);
     return;
   }
@@ -2051,24 +2160,16 @@ function gameLoop() {
     ctx.lineTo(arc.x2, arc.y2); ctx.stroke(); ctx.restore();
   }
 
-  // 自动补充五路凶猛怪潮（保持右半场 5 行都有刺激战斗！）
-  if (monsters.length < 7 && tick % 45 === 0) {
-    const r = Math.floor(Math.random() * 5);
-    const pool = [
-      { kind: 'dot', icon: '💬', title: '分裂红点怪', bg: '#991b1b', border: '#fca5a5', hp: 185, spd: 0.65 },
-      { kind: 'doc', icon: '📑', title: '护盾改道怪', bg: '#1e3a8a', border: '#93c5fd', hp: 330, spd: 0.52, shield: 120 },
-      { kind: 'bug', icon: '🐞', title: '闪现Bug怪', bg: '#065f46', border: '#6ee7b7', hp: 230, spd: 0.62, blinkCd: 80 },
-      { kind: 'boss', icon: '👹', title: '催命甲方BOSS', bg: '#4c1d95', border: '#fde047', hp: 740, spd: 0.38, isBoss: true }
-    ];
-    const p = pool[Math.floor(Math.random() * pool.length)];
-    monsters.push({
-      id: nextMobId++, row: r, y: ROW_Y[r], x: 1090,
-      hp: p.hp, maxHp: p.hp, kind: p.kind, icon: p.icon, title: p.title,
-      bg: p.bg, border: p.border,
-      isBoss: !!p.isBoss, shield: p.shield || 0, switched: false,
-      blinkCd: p.blinkCd || 80, atkCd: 20,
-      speed: p.spd, hitFlash: 0, squash: 0, phase: Math.random() * 3
-    });
+  // 波次刷怪与通关状态机：本波全部出场并清空后进入下一波，最终波结束即通关
+  if (waveSpawnRemaining > 0) {
+    waveSpawnCooldown -= gameSpeed;
+    if (waveSpawnCooldown <= 0) spawnWaveMonster();
+  } else if (monsters.length === 0) {
+    if (currentWave + 1 < 4) {
+      startWave(currentWave + 1);
+    } else {
+      completeStage();
+    }
   }
 
   // 6. 飞金币、普通伤害字与【街机级霓虹闪烁击杀爽字】渲染！
@@ -2355,9 +2456,12 @@ function sellSelectedUnit() {
 }
 
 function tryCastUlt() {
-  if (isPaused || gameOver) return;
+  if (isPaused || gameOver || !gameStarted || stageCleared) return;
   ensureAudio();
-  ultEnergy = 100;
+  if (ultEnergy < 100) {
+    addFloatDmg(620, 370, `击杀充能至 100% 后释放（当前 ${Math.floor(ultEnergy)}%）`, '#7c3aed', true);
+    return;
+  }
   sfxBoom();
   document.getElementById('ultModal').classList.add('show');
 }
